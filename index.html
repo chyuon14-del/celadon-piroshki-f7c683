@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2D 바다 거북이 아이템 전투 게임</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #023e8a;
+      font-family: 'Jua', sans-serif;
+      touch-action: none;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .ui-panel {
+      background: rgba(2, 24, 52, 0.78);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(144, 224, 239, 0.45);
+    }
+    .btn-game {
+      background: linear-gradient(135deg, #00b4d8, #0077b6);
+      border: 2px solid #90e0ef;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s, filter 0.1s;
+    }
+    .btn-game:active {
+      transform: scale(0.95);
+      filter: brightness(1.1);
+    }
+    .touch-btn {
+      background: rgba(255, 255, 255, 0.22);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(4px);
+    }
+    .touch-btn:active {
+      background: rgba(0, 180, 216, 0.65);
+    }
+    @keyframes chestShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-12deg) scale(1.08); }
+      40% { transform: rotate(12deg) scale(1.12); }
+      60% { transform: rotate(-10deg) scale(1.15); }
+      80% { transform: rotate(10deg) scale(1.1); }
+    }
+    .animate-chest-shake {
+      animation: chestShake 0.45s ease-in-out infinite;
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .sunburst {
+      background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0.22) 0deg 15deg, transparent 15deg 30deg);
+      animation: spinSlow 8s linear infinite;
+    }
+  </style>
+</head>
+<body>
+  <div class="relative w-screen h-screen overflow-hidden">
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 오프닝 화면 (made by gemini) -->
+    <div id="intro-screen" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center z-50 transition-opacity duration-500">
+      <div class="text-6xl sm:text-7xl mb-4 animate-bounce">🐢✨</div>
+      <h1 class="text-4xl sm:text-5xl text-cyan-300 tracking-wider mb-2 drop-shadow-[0_0_20px_rgba(34,211,238,0.6)]">TURTLE BATTLE</h1>
+      <p class="text-sm sm:text-base text-slate-400 tracking-widest uppercase">made by gemini</p>
+    </div>
+
+    <!-- 전투 HUD -->
+    <div id="hud" class="hidden absolute top-2 left-2 right-2 flex justify-between items-start pointer-events-none gap-2 z-10">
+      <div class="ui-panel rounded-2xl p-2.5 text-white min-w-[165px]">
+        <div class="flex justify-between text-xs mb-1">
+          <span>🐢 HP</span>
+          <span id="hud-hp-text">100 / 100</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-cyan-300/40">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-green-400 to-emerald-500 transition-all duration-100" style="width:100%;"></div>
+        </div>
+        <div class="flex justify-between text-[11px] text-cyan-200 mt-1">
+          <span id="hud-stage">Stage 1</span>
+          <span id="hud-kill">처치 0 / 15</span>
+        </div>
+      </div>
+
+      <!-- 운빨대전 점수판 -->
+      <div id="hud-pvp" class="hidden ui-panel rounded-2xl px-3 py-1.5 text-white text-center border-purple-400/70">
+        <div class="text-[10px] text-purple-300">🎲 운빨대전</div>
+        <div class="text-sm font-bold"><span id="pvp-my-score" class="text-yellow-300">0</span> vs <span id="pvp-rival-score" class="text-pink-400">0</span></div>
+      </div>
+
+      <div class="ui-panel rounded-2xl p-2.5 text-white text-right">
+        <div class="text-[10px] text-cyan-200">SCORE</div>
+        <div id="hud-score" class="text-xl sm:text-2xl text-yellow-300 leading-none">0</div>
+        <div class="text-[10px] text-cyan-100 mt-0.5">Wave <span id="hud-wave">1</span></div>
+      </div>
+    </div>
+
+    <!-- 전투 중 조작 버튼 (모바일 & 터치) -->
+    <div id="battle-controls" class="hidden absolute bottom-3 left-3 right-3 flex justify-between items-end pointer-events-none z-10">
+      <div class="pointer-events-auto grid grid-cols-3 gap-1.5 opacity-85">
+        <div></div>
+        <button id="btn-up" class="touch-btn w-12 h-12 rounded-xl text-white text-xl flex items-center justify-center">▲</button>
+        <div></div>
+        <button id="btn-left" class="touch-btn w-12 h-12 rounded-xl text-white text-xl flex items-center justify-center">◀</button>
+        <button id="btn-down" class="touch-btn w-12 h-12 rounded-xl text-white text-xl flex items-center justify-center">▼</button>
+        <button id="btn-right" class="touch-btn w-12 h-12 rounded-xl text-white text-xl flex items-center justify-center">▶</button>
+      </div>
+      <button id="btn-fire" class="pointer-events-auto btn-game w-20 h-20 rounded-full text-white flex flex-col items-center justify-center">
+        <span class="text-2xl">💧</span>
+        <span class="text-xs">발사</span>
+      </button>
+    </div>
+
+    <!-- 메인 로비 / 오버레이 -->
+    <div id="overlay" class="absolute inset-0 bg-gradient-to-b from-slate-900/90 via-blue-950/90 to-slate-950/95 flex flex-col z-20">
+      <!-- 상단 자원 바 -->
+      <div class="p-3 flex justify-between items-center gap-2 border-b border-cyan-400/20">
+        <!-- 운빨존망겜 스타일 프로필 -->
+        <div class="flex items-center gap-2">
+          <div class="relative w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-600 border-2 border-yellow-300 flex items-center justify-center text-2xl shadow-lg">
+            🐢
+            <span id="profile-lvl" class="absolute -bottom-1 -right-1 bg-yellow-400 text-slate-900 text-[10px] font-bold px-1.5 rounded-full border border-white">Lv.1</span>
+          </div>
+          <div class="text-white leading-tight">
+            <div class="text-sm font-bold text-cyan-200">거북이 대장</div>
+            <div class="text-[11px] text-yellow-300" id="lobby-equip-badge">장착: 💧 물대포 (일반)</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+          <div class="ui-panel rounded-full px-2.5 py-1 text-xs text-yellow-300">🪙 <span id="ui-coins">300</span></div>
+          <div class="ui-panel rounded-full px-2.5 py-1 text-xs text-pink-300">💎 <span id="ui-gems">60</span></div>
+          <button id="btn-friend-open" class="ui-panel rounded-full px-2.5 py-1 text-xs text-cyan-200 active:scale-95">👥 친구</button>
+          <button id="btn-save-open" class="ui-panel rounded-full px-2.5 py-1 text-xs text-emerald-300 active:scale-95">💾 저장</button>
+        </div>
+      </div>
+
+      <!-- 중앙 탭 콘텐츠 -->
+      <div class="flex-1 overflow-y-auto p-4 flex flex-col items-center">
+        <!-- 전투 탭 -->
+        <div id="tab-battle" class="flex flex-col items-center text-center text-white w-full max-w-md my-auto">
+          <h2 id="overlay-title" class="text-3xl text-cyan-300 mb-1">바다 거북이 배틀</h2>
+          <p id="overlay-desc" class="text-xs sm:text-sm text-cyan-100/80 mb-4">해초(💚)로 체력을 회복하며 120 스테이지를 정복하세요!</p>
+
+          <!-- 스테이지 선택 (1 ~ 120) -->
+          <div class="flex items-center gap-2 mb-4">
+            <button id="btn-stage-prev" class="ui-panel rounded-full w-9 h-9 flex items-center justify-center text-sm text-cyan-200 active:scale-95">◀</button>
+            <div class="ui-panel rounded-full px-4 py-1.5 text-sm text-yellow-300 border-yellow-300/70 min-w-[175px]">
+              <span id="stage-label">1 / 120 얕은바다</span>
+            </div>
+            <button id="btn-stage-next" class="ui-panel rounded-full w-9 h-9 flex items-center justify-center text-sm text-cyan-200 active:scale-95">▶</button>
+          </div>
+
+          <div class="text-7xl sm:text-8xl mb-5 drop-shadow-[0_0_25px_rgba(56,189,248,0.6)] animate-bounce" id="lobby-turtle-emoji">🐢</div>
+
+          <div class="flex flex-col gap-2.5 w-full max-w-xs">
+            <button id="start-btn" class="btn-game w-full py-3.5 rounded-2xl text-xl text-white tracking-wider">전투 시작!</button>
+            <button id="btn-luck-pvp" class="w-full py-2.5 rounded-2xl text-base text-white bg-gradient-to-r from-purple-600 to-pink-600 border-2 border-purple-300 shadow-lg active:scale-95">
+              🎲 운빨대전 시작 (1 vs 1)
+            </button>
+          </div>
+        </div>
+
+        <!-- 상점 탭 -->
+        <div id="tab-shop" class="hidden w-full max-w-md text-white">
+          <h2 class="text-2xl text-yellow-300 text-center mb-3">🎁 상자 상점</h2>
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="openChest('normal')" class="ui-panel rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 border-slate-400">
+              <span class="text-4xl">📦</span>
+              <span class="text-sm font-bold">일반 보급 상자</span>
+              <span class="text-xs text-yellow-300">🪙 100</span>
+            </button>
+            <button onclick="openChest('rare')" class="ui-panel rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 border-blue-400">
+              <span class="text-4xl">🧰</span>
+              <span class="text-sm font-bold text-blue-300">희귀 장비 상자</span>
+              <span class="text-xs text-yellow-300">🪙 250</span>
+            </button>
+            <button onclick="openChest('mythic')" class="ui-panel rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 border-pink-400">
+              <span class="text-4xl">👑</span>
+              <span class="text-sm font-bold text-pink-300">신화/주급 상자</span>
+              <span class="text-[10px] text-amber-200">0.01% 주급 등장!</span>
+              <span class="text-xs text-pink-300">💎 50</span>
+            </button>
+            <button onclick="openChest('skin')" class="ui-panel rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 border-emerald-400">
+              <span class="text-4xl">🎨</span>
+              <span class="text-sm font-bold text-emerald-300">거북이 스킨 상자</span>
+              <span class="text-xs text-yellow-300">🪙 150</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 장비 탭 (탕탕특공대 스타일 그리드) -->
+        <div id="tab-equip" class="hidden w-full max-w-md text-white space-y-4">
+          <div class="flex justify-between items-center">
+            <h2 class="text-xl text-cyan-300">⚔️ 무기 (탕탕 스타일)</h2>
+            <button id="btn-merge-all" class="bg-gradient-to-r from-amber-500 to-orange-600 border border-yellow-200 px-3 py-1 rounded-xl text-xs font-bold active:scale-95">
+              🔄 3개 일괄 합성
+            </button>
+          </div>
+          <div id="weapon-grid" class="grid grid-cols-3 gap-2"></div>
+
+          <h2 class="text-xl text-emerald-300 pt-2">🛡️ 방어구</h2>
+          <div id="armor-grid" class="grid grid-cols-3 gap-2"></div>
+
+          <h2 class="text-xl text-pink-300 pt-2">🎨 거북이 스킨</h2>
+          <div id="skin-grid" class="grid grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- 진화/미션 탭 -->
+        <div id="tab-evo" class="hidden w-full max-w-md text-white space-y-3">
+          <h2 class="text-2xl text-purple-300 text-center">🧬 진화 & 미션</h2>
+          <div class="ui-panel rounded-2xl p-3 flex justify-between items-center">
+            <div>
+              <div class="text-sm font-bold">⚔️ 공격력 강화 (Lv.<span id="evo-atk-lvl">1</span>)</div>
+              <div class="text-xs text-cyan-200">기본 데미지 +20%</div>
+            </div>
+            <button id="btn-evo-atk" class="btn-game px-3 py-1.5 rounded-xl text-xs">🪙 <span id="evo-atk-cost">100</span></button>
+          </div>
+          <div class="ui-panel rounded-2xl p-3 flex justify-between items-center">
+            <div>
+              <div class="text-sm font-bold">❤️ 등딱지 강화 (Lv.<span id="evo-hp-lvl">1</span>)</div>
+              <div class="text-xs text-cyan-200">최대 HP +25</div>
+            </div>
+            <button id="btn-evo-hp" class="btn-game px-3 py-1.5 rounded-xl text-xs">🪙 <span id="evo-hp-cost">100</span></button>
+          </div>
+          <div class="ui-panel rounded-2xl p-3">
+            <div class="text-sm font-bold text-yellow-300 mb-1">🎯 일일 미션: 누적 30마리 처치</div>
+            <div class="flex justify-between items-center text-xs">
+              <span id="mission-progress">0 / 30</span>
+              <button id="btn-claim-mission" class="bg-emerald-600 px-3 py-1 rounded-lg active:scale-95">💎 30 받기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 하단 탭 네비게이션 -->
+      <div class="grid grid-cols-4 border-t border-cyan-400/30 bg-slate-950/90 text-white text-xs">
+        <button data-tab="battle" class="tab-btn py-3 flex flex-col items-center gap-0.5 text-cyan-300 border-t-2 border-cyan-300">
+          <span class="text-lg">⚔️</span><span>전투</span>
+        </button>
+        <button data-tab="shop" class="tab-btn py-3 flex flex-col items-center gap-0.5 text-slate-400 border-t-2 border-transparent">
+          <span class="text-lg">🎁</span><span>상점</span>
+        </button>
+        <button data-tab="equip" class="tab-btn py-3 flex flex-col items-center gap-0.5 text-slate-400 border-t-2 border-transparent">
+          <span class="text-lg">🛡️</span><span>장비</span>
+        </button>
+        <button data-tab="evo" class="tab-btn py-3 flex flex-col items-center gap-0.5 text-slate-400 border-t-2 border-transparent">
+          <span class="text-lg">🧬</span><span>진화</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 상자 여는 모션 팝업 -->
+    <div id="chest-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-40 p-4">
+      <div class="relative flex flex-col items-center justify-center text-white">
+        <div id="chest-rays" class="hidden absolute w-72 h-72 rounded-full sunburst pointer-events-none"></div>
+        <div id="chest-anim-icon" class="text-8xl mb-4 animate-chest-shake relative z-10">📦</div>
+        <div id="chest-result" class="hidden relative z-10 ui-panel rounded-3xl p-5 text-center border-2 border-yellow-300 min-w-[240px]">
+          <div id="chest-rarity-tag" class="text-xs px-2.5 py-0.5 rounded-full inline-block mb-2 bg-slate-700">일반</div>
+          <div id="chest-item-emoji" class="text-6xl mb-2">💧</div>
+          <div id="chest-item-name" class="text-xl font-bold text-yellow-300 mb-3">물대포</div>
+          <button id="btn-chest-ok" class="btn-game w-full py-2 rounded-xl text-base">확인 (획득!)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 저장 / 불러오기 모달 -->
+    <div id="save-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-40 p-4">
+      <div class="ui-panel rounded-3xl p-5 w-full max-w-sm text-white">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-xl text-emerald-300">💾 세이브 코드</h3>
+          <button onclick="document.getElementById('save-modal').classList.add('hidden')" class="text-slate-300 text-xl">✖</button>
+        </div>
+        <div class="text-xs text-cyan-100 mb-1">현재 진행 코드 (복사해 두세요):</div>
+        <textarea id="save-code-out" readonly class="w-full h-16 bg-slate-900 border border-cyan-400/40 rounded-xl p-2 text-[10px] text-emerald-300 mb-2"></textarea>
+        <button id="btn-copy-save" class="btn-game w-full py-2 rounded-xl text-sm mb-4">📋 코드 복사하기</button>
+
+        <div class="text-xs text-cyan-100 mb-1">저장된 코드 불러오기:</div>
+        <textarea id="save-code-in" placeholder="GT1#... 코드를 붙여넣으세요" class="w-full h-16 bg-slate-900 border border-cyan-400/40 rounded-xl p-2 text-[10px] text-white mb-2"></textarea>
+        <button id="btn-load-save" class="w-full py-2 rounded-xl text-sm bg-emerald-600 border border-emerald-300 active:scale-95">✅ 불러오기</button>
+      </div>
+    </div>
+
+    <!-- 친구 / 방 코드 모달 -->
+    <div id="friend-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-40 p-4">
+      <div class="ui-panel rounded-3xl p-5 w-full max-w-sm text-white">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-xl text-cyan-300">👥 친구 & 방 코드</h3>
+          <button onclick="document.getElementById('friend-modal').classList.add('hidden')" class="text-slate-300 text-xl">✖</button>
+        </div>
+        <div class="flex gap-2 mb-3">
+          <input id="friend-input" type="text" placeholder="친구 닉네임 입력" class="flex-1 bg-slate-900 border border-cyan-400/40 rounded-xl px-3 py-1.5 text-sm text-white" />
+          <button id="btn-add-friend" class="btn-game px-3 py-1.5 rounded-xl text-xs">추가</button>
+        </div>
+        <div id="friend-list" class="space-y-1.5 max-h-32 overflow-y-auto mb-3 text-xs"></div>
+        <div class="border-t border-cyan-400/20 pt-3">
+          <div class="flex justify-between items-center text-xs mb-2">
+            <span>내 방 코드: <b id="my-room-code" class="text-yellow-300">TB-1234</b></span>
+            <button id="btn-new-room" class="bg-purple-600 px-2 py-1 rounded-lg">새 코드</button>
+          </div>
+          <p class="text-[11px] text-slate-300">※ 현재는 AI 시뮬레이션 상대로 운빨대전을 즐길 수 있습니다.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 토스트 메시지 -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-cyan-500/95 text-white px-4 py-1.5 rounded-full text-sm shadow-lg border border-white/40 opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+      알림
+    </div>
+  </div>
+
+  <script>
+    // --- 기본 데이터 정의 ---
+    const RARITIES = [
+      { id: 0, name: '일반', color: '#94a3b8', border: 'border-slate-400', mult: 1.0 },
+      { id: 1, name: '고급', color: '#4ade80', border: 'border-emerald-400', mult: 1.35 },
+      { id: 2, name: '희귀', color: '#60a5fa', border: 'border-blue-400', mult: 1.8 },
+      { id: 3, name: '에픽', color: '#c084fc', border: 'border-purple-400', mult: 2.5 },
+      { id: 4, name: '전설', color: '#facc15', border: 'border-yellow-400', mult: 3.5 },
+      { id: 5, name: '신화(주급)', color: '#fb7185', border: 'border-rose-400', mult: 6.0 }
+    ];
+
+    const WEAPONS = {
+      water: { id: 'water', name: '물대포', emoji: '💧', dmg: 1, speed: 520, cooldown: 0.25, color: '#38bdf8' },
+      trident: { id: 'trident', name: '삼지창', emoji: '🔱', dmg: 2, speed: 580, cooldown: 0.3, color: '#22d3ee' },
+      plasma: { id: 'plasma', name: '플라즈마포', emoji: '⚡', dmg: 3, speed: 650, cooldown: 0.22, color: '#a855f7' },
+      cosmic: { id: 'cosmic', name: '주급 코스믹포', emoji: '🌌', dmg: 6, speed: 750, cooldown: 0.16, color: '#fb7185' }
+    };
+
+    const ARMORS = {
+      shell: { id: 'shell', name: '기본 등딱지', emoji: '🐢', hp: 0 },
+      iron: { id: 'iron', name: '강철 갑옷', emoji: '🛡️', hp: 40 },
+      dragon: { id: 'dragon', name: '용린 갑옷', emoji: '🐉', hp: 100 }
+    };
+
+    const SKINS = {
+      green: { id: 'green', name: '초록 거북', emoji: '🐢', body: '#52b788', shell: '#2d6a4f' },
+      gold: { id: 'gold', name: '황금 거북', emoji: '✨', body: '#facc15', shell: '#ca8a04' },
+      neon: { id: 'neon', name: '사이버 네온', emoji: '🤖', body: '#22d3ee', shell: '#7c3aed' },
+      cosmic: { id: 'cosmic', name: '주급 코스믹', emoji: '🌌', body: '#fb7185', shell: '#312e81' }
+    };
+
+    // --- 게임 상태 ---
+    let coins = 300;
+    let gems = 60;
+    let evoAtkLvl = 1;
+    let evoHpLvl = 1;
+    let totalKillsAll = 0;
+    let missionClaimed = false;
+
+    let equippedWeapon = 'water';
+    let equippedArmor = 'shell';
+    let equippedSkin = 'green';
+
+    // 무기 인벤토리 (id -> { count, rarity })
+    let weaponInv = {
+      water: { count: 1, rarity: 0 },
+      trident: { count: 0, rarity: 1 },
+      plasma: { count: 0, rarity: 2 },
+      cosmic: { count: 0, rarity: 5 }
+    };
+    let armorOwned = ['shell'];
+    let skinOwned = ['green'];
+    let friends = ['바다왕민수', '거북이장인'];
+
+    let isLuckPvpMode = false;
+    let selectedStage = 1;
+    let maxUnlockedStage = 1;
+    let rivalScore = 0;
+    let rivalName = 'AI 거북이';
+
+    // 전투 변수
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let isPlaying = false;
+    let score = 0;
+    let kills = 0;
+    let wave = 1;
+    let hp = 100;
+    let maxHp = 100;
+    let player = { x: 0, y: 0, radius: 22, angle: -Math.PI / 2 };
+    let bullets = [];
+    let enemies = [];
+    let items = [];
+    let particles = [];
+    let spawnTimer = 0;
+    let itemTimer = 3;
+    let fireCooldown = 0;
+    let lastTime = 0;
+
+    const keys = { up: false, down: false, left: false, right: false, fire: false };
+
+    // UI 요소
+    const elOverlay = document.getElementById('overlay');
+    const elHud = document.getElementById('hud');
+    const elBattleControls = document.getElementById('battle-controls');
+    const elStartBtn = document.getElementById('start-btn');
+    const elToast = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      elToast.textContent = msg;
+      elToast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => elToast.classList.add('opacity-0'), 1600);
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 오프닝 화면 1.4초 후 페이드아웃
+    setTimeout(() => {
+      const intro = document.getElementById('intro-screen');
+      intro.style.opacity = '0';
+      setTimeout(() => intro.classList.add('hidden'), 500);
+    }, 1400);
+
+    // --- 로비 UI 갱신 ---
+    function updateLobbyUI() {
+      document.getElementById('ui-coins').textContent = coins;
+      document.getElementById('ui-gems').textContent = gems;
+      document.getElementById('profile-lvl').textContent = `Lv.${Math.max(1, evoAtkLvl + evoHpLvl - 1)}`;
+
+      const w = WEAPONS[equippedWeapon];
+      const rar = RARITIES[weaponInv[equippedWeapon]?.rarity || 0];
+      document.getElementById('lobby-equip-badge').textContent = `장착: ${w.emoji} ${w.name} (${rar.name})`;
+      document.getElementById('lobby-turtle-emoji').textContent = SKINS[equippedSkin].emoji;
+
+      // 스테이지 라벨
+      const theme = selectedStage <= 30 ? '얕은바다' : selectedStage <= 60 ? '산호협곡' : selectedStage <= 90 ? '심해' : '어비스';
+      const lockedText = selectedStage > maxUnlockedStage ? ' 🔒' : '';
+      document.getElementById('stage-label').textContent = `${selectedStage} / 120 ${theme}${lockedText}`;
+
+      // 진화 & 미션
+      document.getElementById('evo-atk-lvl').textContent = evoAtkLvl;
+      document.getElementById('evo-atk-cost').textContent = evoAtkLvl * 100;
+      document.getElementById('evo-hp-lvl').textContent = evoHpLvl;
+      document.getElementById('evo-hp-cost').textContent = evoHpLvl * 100;
+      document.getElementById('mission-progress').textContent = `${Math.min(30, totalKillsAll)} / 30`;
+      document.getElementById('btn-claim-mission').textContent = missionClaimed ? '완료됨' : '💎 30 받기';
+
+      // 무기 그리드
+      const wGrid = document.getElementById('weapon-grid');
+      wGrid.innerHTML = '';
+      Object.values(WEAPONS).forEach((wp) => {
+        const inv = weaponInv[wp.id] || { count: 0, rarity: 0 };
+        const rInfo = RARITIES[inv.rarity];
+        const isEq = equippedWeapon === wp.id;
+        const owned = inv.count > 0;
+        const div = document.createElement('button');
+        div.className = `ui-panel rounded-2xl p-2 flex flex-col items-center relative border-2 ${rInfo.border} ${owned ? 'opacity-100' : 'opacity-40'} ${isEq ? 'ring-2 ring-yellow-300' : ''}`;
+        div.innerHTML = `
+          <span class="text-[9px] px-1.5 rounded-full mb-1" style="background:${rInfo.color}; color:#0f172a">${rInfo.name}</span>
+          <span class="text-3xl mb-1">${wp.emoji}</span>
+          <span class="text-[11px] font-bold leading-tight">${wp.name}</span>
+          <span class="text-[10px] text-cyan-200">보유: ${inv.count}</span>
+          ${isEq ? '<span class="absolute top-1 right-1 text-[9px] bg-yellow-400 text-slate-900 px-1 rounded">장착</span>' : ''}
+        `;
+        div.onclick = () => {
+          if (!owned) return showToast('아직 보유하지 않은 무기입니다.');
+          equippedWeapon = wp.id;
+          updateLobbyUI();
+          showToast(`${wp.name} 장착 완료!`);
+        };
+        wGrid.appendChild(div);
+      });
+
+      // 방어구 그리드
+      const aGrid = document.getElementById('armor-grid');
+      aGrid.innerHTML = '';
+      Object.values(ARMORS).forEach((ar) => {
+        const owned = armorOwned.includes(ar.id);
+        const isEq = equippedArmor === ar.id;
+        const btn = document.createElement('button');
+        btn.className = `ui-panel rounded-2xl p-2 flex flex-col items-center border-2 ${owned ? 'border-emerald-400' : 'border-slate-600 opacity-40'} ${isEq ? 'ring-2 ring-yellow-300' : ''}`;
+        btn.innerHTML = `<span class="text-3xl">${ar.emoji}</span><span class="text-[11px] font-bold">${ar.name}</span><span class="text-[10px] text-emerald-300">HP +${ar.hp}</span>`;
+        btn.onclick = () => {
+          if (!owned) return showToast('상자에서 획득하세요!');
+          equippedArmor = ar.id;
+          updateLobbyUI();
+          showToast(`${ar.name} 장착!`);
+        };
+        aGrid.appendChild(btn);
+      });
+
+      // 스킨 그리드
+      const sGrid = document.getElementById('skin-grid');
+      sGrid.innerHTML = '';
+      Object.values(SKINS).forEach((sk) => {
+        const owned = skinOwned.includes(sk.id);
+        const isEq = equippedSkin === sk.id;
+        const btn = document.createElement('button');
+        btn.className = `ui-panel rounded-xl p-1.5 flex flex-col items-center border ${owned ? 'border-pink-400' : 'border-slate-600 opacity-40'} ${isEq ? 'ring-2 ring-yellow-300' : ''}`;
+        btn.innerHTML = `<span class="text-2xl">${sk.emoji}</span><span class="text-[9px]">${sk.name}</span>`;
+        btn.onclick = () => {
+          if (!owned) return showToast('스킨 상자에서 획득하세요!');
+          equippedSkin = sk.id;
+          updateLobbyUI();
+          showToast(`${sk.name} 스킨 적용!`);
+        };
+        sGrid.appendChild(btn);
+      });
+
+      renderFriends();
+    }
+
+    function renderFriends() {
+      const list = document.getElementById('friend-list');
+      list.innerHTML = '';
+      friends.forEach((f) => {
+        const row = document.createElement('div');
+        row.className = 'flex justify-between items-center bg-slate-900/70 px-3 py-1.5 rounded-xl border border-cyan-400/20';
+        row.innerHTML = `<span>🟢 ${f}</span><button class="bg-purple-600 px-2 py-0.5 rounded-lg text-[10px]">대전</button>`;
+        row.querySelector('button').onclick = () => {
+          rivalName = f;
+          isLuckPvpMode = true;
+          document.getElementById('friend-modal').classList.add('hidden');
+          startGame();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    // --- 상자 뽑기 ---
+    function openChest(type) {
+      if (type === 'normal' && coins < 100) return showToast('코인이 부족합니다!');
+      if (type === 'rare' && coins < 250) return showToast('코인이 부족합니다!');
+      if (type === 'mythic' && gems < 50) return showToast('보석이 부족합니다!');
+      if (type === 'skin' && coins < 150) return showToast('코인이 부족합니다!');
+
+      if (type === 'normal') coins -= 100;
+      if (type === 'rare') coins -= 250;
+      if (type === 'mythic') gems -= 50;
+      if (type === 'skin') coins -= 150;
+
+      const modal = document.getElementById('chest-modal');
+      const icon = document.getElementById('chest-anim-icon');
+      const rays = document.getElementById('chest-rays');
+      const result = document.getElementById('chest-result');
+
+      modal.classList.remove('hidden');
+      icon.classList.remove('hidden');
+      rays.classList.add('hidden');
+      result.classList.add('hidden');
+      icon.textContent = type === 'mythic' ? '👑' : type === 'skin' ? '🎨' : type === 'rare' ? '🧰' : '📦';
+
+      setTimeout(() => {
+        icon.classList.add('hidden');
+        rays.classList.remove('hidden');
+        result.classList.remove('hidden');
+
+        let rName = '일반', rColor = '#94a3b8', emoji = '💧', name = '물대포';
+        const rand = Math.random();
+
+        if (type === 'skin') {
+          const keys = Object.keys(SKINS);
+          const pick = rand < 0.05 ? 'cosmic' : keys[Math.floor(Math.random() * keys.length)];
+          if (!skinOwned.includes(pick)) skinOwned.push(pick);
+          emoji = SKINS[pick].emoji;
+          name = SKINS[pick].name + ' 스킨';
+          rName = pick === 'cosmic' ? '주급 스킨' : '스킨';
+          rColor = pick === 'cosmic' ? '#fb7185' : '#34d399';
+        } else if (type === 'mythic') {
+          if (rand < 0.0001) {
+            weaponInv.cosmic.count += 1;
+            emoji = WEAPONS.cosmic.emoji; name = WEAPONS.cosmic.name; rName = '0.01% 주급!'; rColor = '#fb7185';
+          } else if (rand < 0.35) {
+            weaponInv.plasma.count += 1;
+            emoji = WEAPONS.plasma.emoji; name = WEAPONS.plasma.name; rName = '에픽'; rColor = '#c084fc';
+          } else {
+            if (!armorOwned.includes('dragon')) armorOwned.push('dragon');
+            emoji = ARMORS.dragon.emoji; name = ARMORS.dragon.name; rName = '전설'; rColor = '#facc15';
+          }
+        } else if (type === 'rare') {
+          if (rand < 0.5) {
+            weaponInv.trident.count += 1;
+            emoji = WEAPONS.trident.emoji; name = WEAPONS.trident.name; rName = '희귀'; rColor = '#60a5fa';
+          } else {
+            if (!armorOwned.includes('iron')) armorOwned.push('iron');
+            emoji = ARMORS.iron.emoji; name = ARMORS.iron.name; rName = '희귀'; rColor = '#60a5fa';
+          }
+        } else {
+          weaponInv.water.count += 1;
+          emoji = WEAPONS.water.emoji; name = WEAPONS.water.name; rName = '일반'; rColor = '#94a3b8';
+        }
+
+        const tag = document.getElementById('chest-rarity-tag');
+        tag.textContent = rName;
+        tag.style.background = rColor;
+        tag.style.color = '#0f172a';
+        document.getElementById('chest-item-emoji').textContent = emoji;
+        document.getElementById('chest-item-name').textContent = name;
+        updateLobbyUI();
+      }, 650);
+    }
+
+    document.getElementById('btn-chest-ok').addEventListener('click', () => {
+      document.getElementById('chest-modal').classList.add('hidden');
+    });
+
+    // 일괄 합성
+    document.getElementById('btn-merge-all').addEventListener('click', () => {
+      let merged = 0;
+      Object.keys(weaponInv).forEach((id) => {
+        while (weaponInv[id].count >= 3 && weaponInv[id].rarity < 5) {
+          weaponInv[id].count -= 2;
+          weaponInv[id].rarity += 1;
+          merged++;
+        }
+      });
+      if (merged > 0) {
+        updateLobbyUI();
+        showToast(`✨ ${merged}회 합성 성공! 등급이 상승했습니다!`);
+      } else {
+        showToast('합성 가능한 무기(3개 이상)가 없습니다.');
+      }
+    });
+
+    // --- 전투 로직 ---
+    function startGame() {
+      score = 0;
+      kills = 0;
+      wave = 1;
+      rivalScore = 0;
+      maxHp = 100 + (evoHpLvl - 1) * 25 + ARMORS[equippedArmor].hp;
+      hp = maxHp;
+      player.x = canvas.width / 2;
+      player.y = canvas.height / 2;
+      bullets = [];
+      enemies = [];
+      items = [];
+      particles = [];
+      spawnTimer = 0.4;
+      itemTimer = 3.0;
+      isPlaying = true;
+
+      elOverlay.classList.add('hidden');
+      elHud.classList.remove('hidden');
+      elBattleControls.classList.remove('hidden');
+      document.getElementById('hud-pvp').classList.toggle('hidden', !isLuckPvpMode);
+    }
+
+    function gameOver() {
+      isPlaying = false;
+      const earned = Math.floor(score * 0.5) + (isLuckPvpMode && score >= rivalScore ? 80 : 0);
+      coins += earned;
+      elOverlay.classList.remove('hidden');
+      elHud.classList.add('hidden');
+      elBattleControls.classList.add('hidden');
+      document.getElementById('overlay-title').textContent = isLuckPvpMode ? (score >= rivalScore ? '🏆 대전 승리!' : '😢 대전 패배') : '게임 오버!';
+      document.getElementById('overlay-desc').innerHTML = `최종 점수: <b class="text-yellow-300">${score}</b> | 획득 코인: <b class="text-emerald-300">+${earned}</b>`;
+      elStartBtn.textContent = '다시 전투하기!';
+      updateLobbyUI();
+    }
+
+    function stageClear() {
+      isPlaying = false;
+      const rewardCoins = 50 + selectedStage * 10;
+      const rewardGems = selectedStage % 5 === 0 ? 15 : 3;
+      coins += rewardCoins;
+      gems += rewardGems;
+      if (selectedStage >= maxUnlockedStage && maxUnlockedStage < 120) {
+        maxUnlockedStage = selectedStage + 1;
+      }
+      elOverlay.classList.remove('hidden');
+      elHud.classList.add('hidden');
+      elBattleControls.classList.add('hidden');
+      document.getElementById('overlay-title').textContent = `🎉 스테이지 ${selectedStage} 클리어!`;
+      document.getElementById('overlay-desc').innerHTML = `보상: <b class="text-yellow-300">🪙 +${rewardCoins}</b> / <b class="text-pink-300">💎 +${rewardGems}</b>`;
+      if (selectedStage < 120) {
+        selectedStage += 1;
+        elStartBtn.textContent = `스테이지 ${selectedStage} 도전!`;
+      } else {
+        elStartBtn.textContent = '120 스테이지 다시하기!';
+      }
+      updateLobbyUI();
+    }
+
+    function spawnEnemy() {
+      if (enemies.length >= 16) return;
+      const isPuffer = Math.random() < 0.35;
+      const side = Math.floor(Math.random() * 4);
+      let x = 0, y = 0;
+      if (side === 0) { x = Math.random() * canvas.width; y = -25; }
+      else if (side === 1) { x = canvas.width + 25; y = Math.random() * canvas.height; }
+      else if (side === 2) { x = Math.random() * canvas.width; y = canvas.height + 25; }
+      else { x = -25; y = Math.random() * canvas.height; }
+
+      const stageMult = 1 + (selectedStage - 1) * 0.12;
+      enemies.push({
+        x, y,
+        type: isPuffer ? 'puffer' : 'shark',
+        radius: isPuffer ? 20 : 18,
+        hp: Math.ceil((isPuffer ? 2 + Math.floor(wave / 2) : 1 + Math.floor(wave / 3)) * stageMult),
+        speed: (isPuffer ? 70 + wave * 6 : 115 + wave * 8) * Math.min(2.2, 1 + (selectedStage - 1) * 0.02),
+        score: (isPuffer ? 25 : 15) * Math.min(10, 1 + Math.floor(selectedStage / 10))
+      });
+    }
+
+    function spawnSeaweed() {
+      if (items.length >= 3) return;
+      items.push({
+        x: 50 + Math.random() * (canvas.width - 100),
+        y: 80 + Math.random() * (canvas.height - 160),
+        radius: 16
+      });
+    }
+
+    function addParticles(x, y, color, count = 5) {
+      if (particles.length > 35) return;
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 180,
+          vy: (Math.random() - 0.5) * 180,
+          life: 0.35,
+          color
+        });
+      }
+    }
+
+    function update(dt) {
+      if (!isPlaying) return;
+      const targetKills = 15 + Math.floor(selectedStage / 5) * 3;
+
+      // 이동
+      let dx = 0, dy = 0;
+      if (keys.up) dy -= 1;
+      if (keys.down) dy += 1;
+      if (keys.left) dx -= 1;
+      if (keys.right) dx += 1;
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len; dy /= len;
+        player.x = Math.max(25, Math.min(canvas.width - 25, player.x + dx * 250 * dt));
+        player.y = Math.max(25, Math.min(canvas.height - 25, player.y + dy * 250 * dt));
+        player.angle = Math.atan2(dy, dx);
+      }
+
+      // 공격
+      if (fireCooldown > 0) fireCooldown -= dt;
+      if (keys.fire && fireCooldown <= 0) {
+        const wp = WEAPONS[equippedWeapon];
+        const rMult = RARITIES[weaponInv[equippedWeapon]?.rarity || 0].mult;
+        const dmg = wp.dmg * rMult * (1 + (evoAtkLvl - 1) * 0.2);
+        fireCooldown = wp.cooldown;
+        bullets.push({
+          x: player.x + Math.cos(player.angle) * 24,
+          y: player.y + Math.sin(player.angle) * 24,
+          vx: Math.cos(player.angle) * wp.speed,
+          vy: Math.sin(player.angle) * wp.speed,
+          color: wp.color,
+          dmg,
+          life: 1.4
+        });
+      }
+
+      // 스폰
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnEnemy();
+        spawnTimer = Math.max(0.45, 1.4 - wave * 0.08);
+      }
+      itemTimer -= dt;
+      if (itemTimer <= 0) {
+        spawnSeaweed();
+        itemTimer = 5.5;
+      }
+
+      // 운빨대전 AI 점수 증가
+      if (isLuckPvpMode && Math.random() < dt * 1.4) {
+        rivalScore += 15;
+      }
+
+      // 총알 업데이트
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+        let hit = false;
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + 8) {
+            e.hp -= b.dmg;
+            addParticles(b.x, b.y, b.color, 3);
+            hit = true;
+            if (e.hp <= 0) {
+              score += e.score;
+              kills += 1;
+              totalKillsAll += 1;
+              wave = 1 + Math.floor(kills / 10);
+              addParticles(e.x, e.y, '#facc15', 6);
+              enemies.splice(j, 1);
+              if (!isLuckPvpMode && kills >= targetKills) {
+                stageClear();
+                return;
+              }
+            }
+            break;
+          }
+        }
+        if (hit || b.life <= 0) bullets.splice(i, 1);
+      }
+
+      // 적 업데이트
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const ex = player.x - e.x;
+        const ey = player.y - e.y;
+        const d = Math.hypot(ex, ey) || 1;
+        e.x += (ex / d) * e.speed * dt;
+        e.y += (ey / d) * e.speed * dt;
+        if (d < e.radius + player.radius) {
+          hp -= e.type === 'puffer' ? 16 : 10;
+          addParticles(player.x, player.y, '#fb7185', 5);
+          e.x -= (ex / d) * 45;
+          e.y -= (ey / d) * 45;
+          if (hp <= 0) {
+            hp = 0;
+            gameOver();
+            return;
+          }
+        }
+      }
+
+      // 해초(💚) 아이템 업데이트
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (Math.hypot(player.x - it.x, player.y - it.y) < player.radius + it.radius) {
+          hp = Math.min(maxHp, hp + 30);
+          addParticles(it.x, it.y, '#4ade80', 6);
+          items.splice(i, 1);
+          showToast('💚 해초 회복! HP +30');
+        }
+      }
+
+      // 파티클 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // HUD 갱신
+      document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.floor(hp))} / ${maxHp}`;
+      document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
+      document.getElementById('hud-score').textContent = score;
+      document.getElementById('hud-wave').textContent = wave;
+      document.getElementById('hud-stage').textContent = `Stage ${selectedStage}`;
+      document.getElementById('hud-kill').textContent = `처치 ${kills} / ${targetKills}`;
+      document.getElementById('pvp-my-score').textContent = score;
+      document.getElementById('pvp-rival-score').textContent = rivalScore;
+    }
+
+    function draw() {
+      // 스테이지별 바다 배경
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      if (selectedStage > 90) { grad.addColorStop(0, '#1e1b4b'); grad.addColorStop(1, '#09090b'); }
+      else if (selectedStage > 60) { grad.addColorStop(0, '#0b132b'); grad.addColorStop(1, '#1c2541'); }
+      else if (selectedStage > 30) { grad.addColorStop(0, '#0f4c5c'); grad.addColorStop(1, '#1e3a5f'); }
+      else { grad.addColorStop(0, '#0077b6'); grad.addColorStop(1, '#023e8a'); }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 해초
+      ctx.font = '26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      items.forEach((it) => ctx.fillText('💚', it.x, it.y));
+
+      // 총알
+      bullets.forEach((b) => {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 적 (상어/복어)
+      enemies.forEach((e) => {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        if (e.type === 'puffer') {
+          ctx.fillStyle = '#f4a261';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#e76f51';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#457b9d';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, e.radius + 6, e.radius - 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-6, -4, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // 플레이어 거북이 (스킨 반영)
+      const sk = SKINS[equippedSkin];
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      // 지느러미
+      ctx.fillStyle = sk.body;
+      ctx.beginPath(); ctx.ellipse(4, -20, 12, 6, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(4, 20, 12, 6, -0.4, 0, Math.PI * 2); ctx.fill();
+      // 머리
+      ctx.beginPath(); ctx.arc(22, 0, 10, 0, Math.PI * 2); ctx.fill();
+      // 등껍질
+      ctx.fillStyle = sk.shell;
+      ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = sk.body;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      // 파티클
+      particles.forEach((p) => {
+        ctx.globalAlpha = Math.max(0, p.life * 2.5);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // --- 이벤트 연결 ---
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'Space') { e.preventDefault(); keys.fire = true; }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+      if (e.code === 'Space') keys.fire = false;
+    });
+
+    const bindBtn = (id, keyName) => {
+      const el = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); keys[keyName] = true; };
+      const end = (e) => { e.preventDefault(); keys[keyName] = false; };
+      el.addEventListener('mousedown', start);
+      el.addEventListener('mouseup', end);
+      el.addEventListener('mouseleave', end);
+      el.addEventListener('touchstart', start, { passive: false });
+      el.addEventListener('touchend', end, { passive: false });
+      el.addEventListener('touchcancel', end, { passive: false });
+    };
+    bindBtn('btn-up', 'up');
+    bindBtn('btn-down', 'down');
+    bindBtn('btn-left', 'left');
+    bindBtn('btn-right', 'right');
+    bindBtn('btn-fire', 'fire');
+
+    // 탭 전환
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        ['battle', 'shop', 'equip', 'evo'].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+        });
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const active = b.dataset.tab === target;
+          b.classList.toggle('text-cyan-300', active);
+          b.classList.toggle('border-cyan-300', active);
+          b.classList.toggle('text-slate-400', !active);
+          b.classList.toggle('border-transparent', !active);
+        });
+        updateLobbyUI();
+      });
+    });
+
+    // 시작 & 운빨대전
+    elStartBtn.addEventListener('click', () => {
+      if (selectedStage > maxUnlockedStage) {
+        return showToast(`먼저 스테이지 ${maxUnlockedStage}을(를) 클리어해 주세요!`);
+      }
+      isLuckPvpMode = false;
+      startGame();
+    });
+    document.getElementById('btn-luck-pvp').addEventListener('click', () => {
+      isLuckPvpMode = true;
+      rivalScore = 0;
+      showToast(`🎲 ${rivalName}와 운빨대전 시작!`);
+      startGame();
+    });
+
+    // 스테이지 이전/다음
+    document.getElementById('btn-stage-prev').addEventListener('click', () => {
+      if (selectedStage > 1) { selectedStage -= 1; updateLobbyUI(); }
+    });
+    document.getElementById('btn-stage-next').addEventListener('click', () => {
+      if (selectedStage < 120) { selectedStage += 1; updateLobbyUI(); }
+    });
+
+    // 진화 & 미션
+    document.getElementById('btn-evo-atk').addEventListener('click', () => {
+      const cost = evoAtkLvl * 100;
+      if (coins < cost) return showToast('코인이 부족합니다!');
+      coins -= cost; evoAtkLvl += 1; updateLobbyUI(); showToast('공격력 강화 성공!');
+    });
+    document.getElementById('btn-evo-hp').addEventListener('click', () => {
+      const cost = evoHpLvl * 100;
+      if (coins < cost) return showToast('코인이 부족합니다!');
+      coins -= cost; evoHpLvl += 1; updateLobbyUI(); showToast('등딱지 강화 성공!');
+    });
+    document.getElementById('btn-claim-mission').addEventListener('click', () => {
+      if (missionClaimed) return;
+      if (totalKillsAll < 30) return showToast('아직 30마리를 처치하지 못했습니다.');
+      missionClaimed = true; gems += 30; updateLobbyUI(); showToast('💎 보석 30개 획득!');
+    });
+
+    // 저장 / 불러오기
+    document.getElementById('btn-save-open').addEventListener('click', () => {
+      const data = { coins, gems, evoAtkLvl, evoHpLvl, equippedWeapon, equippedArmor, equippedSkin, weaponInv, armorOwned, skinOwned, totalKillsAll, missionClaimed, maxUnlockedStage, selectedStage };
+      const code = 'GT1#' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+      document.getElementById('save-code-out').value = code;
+      document.getElementById('save-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-copy-save').addEventListener('click', () => {
+      const el = document.getElementById('save-code-out');
+      el.select();
+      document.execCommand('copy');
+      showToast('📋 세이브 코드가 복사되었습니다!');
+    });
+    document.getElementById('btn-load-save').addEventListener('click', () => {
+      try {
+        const raw = document.getElementById('save-code-in').value.trim();
+        if (!raw.startsWith('GT1#')) throw new Error('invalid');
+        const d = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
+        coins = d.coins ?? coins;
+        gems = d.gems ?? gems;
+        evoAtkLvl = d.evoAtkLvl ?? evoAtkLvl;
+        evoHpLvl = d.evoHpLvl ?? evoHpLvl;
+        equippedWeapon = d.equippedWeapon ?? equippedWeapon;
+        equippedArmor = d.equippedArmor ?? equippedArmor;
+        equippedSkin = d.equippedSkin ?? equippedSkin;
+        weaponInv = d.weaponInv ?? weaponInv;
+        armorOwned = d.armorOwned ?? armorOwned;
+        skinOwned = d.skinOwned ?? skinOwned;
+        totalKillsAll = d.totalKillsAll ?? totalKillsAll;
+        missionClaimed = d.missionClaimed ?? missionClaimed;
+        maxUnlockedStage = d.maxUnlockedStage ?? maxUnlockedStage;
+        selectedStage = d.selectedStage ?? selectedStage;
+        updateLobbyUI();
+        document.getElementById('save-modal').classList.add('hidden');
+        showToast('✅ 세이브 데이터 불러오기 완료!');
+      } catch {
+        showToast('올바른 세이브 코드가 아닙니다.');
+      }
+    });
+
+    // 친구 모달
+    document.getElementById('btn-friend-open').addEventListener('click', () => {
+      document.getElementById('friend-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-add-friend').addEventListener('click', () => {
+      const name = document.getElementById('friend-input').value.trim();
+      if (!name) return;
+      friends.push(name);
+      document.getElementById('friend-input').value = '';
+      renderFriends();
+      showToast(`👥 ${name} 친구 추가!`);
+    });
+    document.getElementById('btn-new-room').addEventListener('click', () => {
+      document.getElementById('my-room-code').textContent = 'TB-' + Math.floor(1000 + Math.random() * 9000);
+      showToast('새 방 코드가 생성되었습니다.');
+    });
+
+    // 초기 실행
+    updateLobbyUI();
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
